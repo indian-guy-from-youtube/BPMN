@@ -1,0 +1,420 @@
+openapi: 3.1.0
+info:
+  title: Low-code Process Platform API
+  version: 0.1.0
+  description: >
+    Initial backend contract for stage 3. All operations are tenant-scoped by
+    the verified tenant_id claim in the bearer token. A client-supplied tenant
+    header is not accepted as an authorization source.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+security:
+  - bearerAuth: []
+tags:
+  - name: Process definitions
+  - name: Process instances
+  - name: Tasks
+paths:
+  /api/v1/process-definitions:
+    get:
+      tags: [Process definitions]
+      summary: List process definitions available in the authenticated tenant
+      operationId: listProcessDefinitions
+      responses:
+        '200':
+          description: Tenant-scoped definitions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProcessDefinition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Process definitions]
+      summary: Deploy a BPMN 2.0 process definition to the authenticated tenant
+      description: Requires the process:write OAuth scope. DSL-to-BPMN translation is not part of this API.
+      operationId: deployProcessDefinition
+      x-required-authority: SCOPE_process:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeployProcessRequest'
+      responses:
+        '201':
+          description: Definition deployed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessDefinition'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/v1/process-definitions/{processKey}/instances:
+    post:
+      tags: [Process instances]
+      summary: Start the latest definition for a process key in the authenticated tenant
+      operationId: startProcessInstance
+      parameters:
+        - $ref: '#/components/parameters/ProcessKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartProcessRequest'
+      responses:
+        '201':
+          description: Process instance started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessInstance'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/v1/ai/process-drafts:
+    post:
+      tags: [Process definitions]
+      summary: Generate and validate an unpublished process draft from a text description
+      description: Requires process:write. Sends the description to the configured OpenAI-compatible provider. The response is a draft and is never deployed automatically.
+      operationId: generateProcessDraft
+      x-required-authority: SCOPE_process:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessDraftRequest'
+      responses:
+        '200':
+          description: Validated DSL and BPMN draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          description: Configured AI provider is unavailable
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks assigned to the authenticated user in the current tenant
+      operationId: listMyTasks
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 100000
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Page of assigned tasks (default size 20, maximum size 100)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/tasks/{taskId}/complete:
+    post:
+      tags: [Tasks]
+      summary: Complete a task assigned to the authenticated user
+      operationId: completeTask
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteTaskRequest'
+      responses:
+        '204':
+          description: Task completed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/v1/process-instances/{instanceId}:
+    get:
+      tags: [Process instances]
+      summary: Get an instance status as its initiator or task participant
+      operationId: getProcessInstance
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Process instance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessInstance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ProcessKey:
+      name: processKey
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z][A-Za-z0-9._-]{1,99}$'
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Authenticated user lacks the required scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource not found in the authenticated tenant
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: BPMN or process operation could not be completed
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ProcessDraftRequest:
+      type: object
+      additionalProperties: false
+      required: [description]
+      properties:
+        description:
+          type: string
+          minLength: 1
+          maxLength: 8000
+    ProcessDraft:
+      type: object
+      required: [dsl, bpmnXml, warnings]
+      properties:
+        dsl:
+          type: object
+          description: Draft conforming to the process DSL schema.
+        bpmnXml:
+          type: string
+        warnings:
+          type: array
+          items:
+            type: string
+    DeployProcessRequest:
+      type: object
+      additionalProperties: false
+      required: [processKey, name, bpmnXml]
+      properties:
+        processKey:
+          type: string
+          pattern: '^[A-Za-z][A-Za-z0-9._-]{1,99}$'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        bpmnXml:
+          type: string
+          minLength: 1
+          maxLength: 1000000
+    StartProcessRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        businessKey:
+          type: string
+          maxLength: 255
+        variables:
+          type: object
+          additionalProperties: true
+    CompleteTaskRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        variables:
+          type: object
+          additionalProperties: true
+    ProcessDefinition:
+      type: object
+      required: [id, key, name, version, tenantId, startFormFields]
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+        version:
+          type: integer
+        tenantId:
+          type: string
+        startFormFields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormField'
+    ProcessInstance:
+      type: object
+      required: [id, processDefinitionKey, tenantId, status]
+      properties:
+        id:
+          type: string
+        processDefinitionKey:
+          type: string
+        businessKey:
+          type: string
+        tenantId:
+          type: string
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED]
+    Task:
+      type: object
+      required: [id, name, processInstanceId, assignee, formFields]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        processInstanceId:
+          type: string
+        assignee:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        formFields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FormField'
+    FormField:
+      type: object
+      required: [id, label, type, required, options]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum: [string, number, integer, boolean, date, file]
+        required:
+          type: boolean
+        minLength:
+          type: integer
+          minimum: 0
+        maxLength:
+          type: integer
+          minimum: 1
+        minimum:
+          type: number
+        maximum:
+          type: number
+        options:
+          type: array
+          items:
+            oneOf:
+              - type: string
+              - type: number
+              - type: boolean
+    TaskPage:
+      type: object
+      required: [page, size, hasNext, items]
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        hasNext:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference

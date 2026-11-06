@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Структура проекта</title>
+<style>
+*{box-sizing:border-box;font-weight:400}body{margin:0;background:#fff;font:15px Arial,sans-serif;color:#172033}
+.screen{width:min(460px,100%);min-height:700px;margin:0 auto;padding:30px;background:#fff}
+h1{font-size:25px;margin:0 0 8px;color:#10294b}p.sub{color:#607089;margin:0 0 22px}
+.row{display:flex;gap:16px}.card{width:50%;border:1px solid #d6deea;border-radius:10px;padding:16px;background:#fafcff}
+.card h2{font-size:19px;margin:0 0 14px}.item{margin:9px 0;padding:10px;border-radius:8px;background:#edf3fa}
+.item strong{display:block;color:#193e67;margin-bottom:3px}.foot{margin-top:20px;padding-top:12px;border-top:1px solid #d6deea;color:#61718a;font-size:12px}
+@media(max-width:620px){.row{flex-direction:column}.card{width:100%}}
+</style>
+<body><main class="screen" id="project-structure"><h1>Общая структура проекта</h1>
+<p class="sub">Две общие папки: программная часть и документы</p><div class="row">
+<section class="card"><h2>software/</h2>
+<div class="item"><strong>backend/</strong>Spring Boot, Flowable, REST API, AI draft endpoint, тесты</div>
+<div class="item"><strong>frontend/</strong>React, TypeScript, BPMN-редактор и интерфейс задач</div>
+<div class="item"><strong>tools/</strong>скрипты генерации документов</div></section>
+<section class="card"><h2>documents/</h2>
+<div class="item"><strong>project/docs/</strong>требования, архитектура, статус</div>
+<div class="item"><strong>participants/</strong>планы программистов 1 и 2</div>
+<div class="item"><strong>contracts/</strong>OpenAPI и JSON Schema</div>
+<div class="item"><strong>diagrams/</strong>Draw.io и Mermaid</div>
+<div class="item"><strong>reports/</strong>отчёты DOCX и иллюстрации</div></section></div>
+<div class="foot">Снимок создан для отчёта по фактической структуре каталогов проекта.</div></main></body></html>
