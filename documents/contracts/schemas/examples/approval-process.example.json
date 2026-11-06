@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.0",
+  "process": {
+    "key": "leaveApproval",
+    "name": "Учебный пример: согласование заявки",
+    "description": "Синтетический пример для проверки DSL. Не является процессом подтверждённого заказчика.",
+    "version": 1
+  },
+  "roles": [
+    {
+      "id": "initiator",
+      "name": "Инициатор"
+    },
+    {
+      "id": "manager",
+      "name": "Согласующий"
+    }
+  ],
+  "fields": [
+    {
+      "id": "requestDescription",
+      "label": "Описание заявки",
+      "type": "string",
+      "required": true,
+      "minLength": 1,
+      "maxLength": 1000
+    }
+  ],
+  "elements": [
+    {
+      "id": "start",
+      "type": "startEvent",
+      "name": "Заявка отправлена"
+    },
+    {
+      "id": "review",
+      "type": "userTask",
+      "name": "Рассмотреть заявку",
+      "roleRef": "manager",
+      "formFieldRefs": [
+        "requestDescription"
+      ]
+    },
+    {
+      "id": "decision",
+      "type": "exclusiveGateway",
+      "name": "Решение принято",
+      "defaultFlowRef": "flowRejected"
+    },
+    {
+      "id": "approved",
+      "type": "endEvent",
+      "name": "Согласовано"
+    },
+    {
+      "id": "rejected",
+      "type": "endEvent",
+      "name": "Отклонено"
+    }
+  ],
+  "flows": [
+    {
+      "id": "flowStartReview",
+      "sourceRef": "start",
+      "targetRef": "review"
+    },
+    {
+      "id": "flowReviewDecision",
+      "sourceRef": "review",
+      "targetRef": "decision"
+    },
+    {
+      "id": "flowApproved",
+      "sourceRef": "decision",
+      "targetRef": "approved",
+      "conditionExpression": "${approved == true}"
+    },
+    {
+      "id": "flowRejected",
+      "sourceRef": "decision",
+      "targetRef": "rejected"
+    }
+  ]
+}

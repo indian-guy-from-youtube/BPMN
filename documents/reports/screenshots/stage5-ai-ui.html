@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI-черновик BPMN</title>
+<style>
+*{box-sizing:border-box;font-weight:400}body{margin:0;background:#f4f7fb;font:14px Arial,sans-serif;color:#172033}
+.screen{width:min(480px,100%);margin:0 auto;padding:24px}
+.top{font-size:12px;color:#62738c;margin-bottom:16px}.card{background:#fff;border:1px solid #d6deea;border-radius:12px;padding:20px}
+.badge{display:inline-block;padding:5px 10px;border-radius:14px;background:#edf2ff;color:#4259bd;font-size:12px}
+h1{font-size:22px;margin:12px 0 7px;color:#193e67}p{line-height:1.5;color:#607089;margin:7px 0 16px}
+.label{font-size:13px;color:#33465e;margin-bottom:7px}.field{border:1px solid #cad5e4;border-radius:7px;padding:12px;line-height:1.5;color:#33465e;background:#fff}
+.hint{font-size:11px;color:#71819a;line-height:1.5;margin:8px 0 16px}
+.lock{padding:10px;border-radius:7px;background:#fff8e9;color:#6b572e;font-size:12px;line-height:1.5}
+.button{margin-top:14px;padding:12px;border-radius:7px;background:#a5b2f3;color:#fff;text-align:center}
+.divider{border:0;border-top:1px solid #e2e8f0;margin:20px 0}
+.steps{display:flex;flex-direction:column;gap:8px}.step{padding:10px;border:1px solid #d6deea;border-radius:7px;background:#fafcff}
+.step span{color:#65758b}.note{font-size:11px;color:#6a7890;margin-top:16px;line-height:1.5}
+</style>
+<body><main class="screen"><div class="top">Flowspace / Моделирование</div>
+<section class="card"><span class="badge">AI · ЧЕРНОВИК</span>
+<h1>Создать процесс по описанию</h1>
+<p>Сформируйте проверяемую основу BPMN-схемы. Результат не публикуется автоматически.</p>
+<div class="label">Описание процесса</div>
+<div class="field">Получить заявку, проверить комплектность документов, запросить недостающие данные при необходимости и завершить рассмотрение.</div>
+<div class="hint">Используйте синтетическое или разрешённое обезличенное описание. Текст передаётся настроенному AI-провайдеру.</div>
+<div class="lock">Для запроса необходим access token с правом process:write.</div>
+<div class="button">Сгенерировать черновик</div>
+<hr class="divider">
+<div class="label">После генерации</div>
+<div class="steps"><div class="step">1. <span>DSL проходит schema и semantic validation</span></div>
+<div class="step">2. <span>Проверенный DSL преобразуется в BPMN 2.0</span></div>
+<div class="step">3. <span>Аналитик проверяет схему и только затем публикует</span></div></div>
+<div class="note">Иллюстрация пользовательского сценария. Реальный вызов модели требует настроенного provider и авторизации.</div>
+</section></main></body></html>
