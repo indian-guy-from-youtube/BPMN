@@ -43,7 +43,9 @@ npm ci
 npm run dev
 ```
 
-Настройка локального Keycloak и подключение Ollama, в том числе запущенной на основном компьютере с GPU, описаны в [backend README](documents/backend/README.md). Для Ollama из VM задайте `AI_BASE_URL` на адрес, доступный по приватной сети; не публикуйте порт модели в интернет.
+Настройка локального Keycloak, Ollama и бесплатного hosted API-провайдера описаны в [backend README](documents/backend/README.md). Для AI можно задать `AI_BASE_URL`, `AI_MODEL` и `AI_API_KEY`; без вызова AI endpoint остальные функции платформы работают независимо.
+
+Для этапа 7 добавлены Docker-образы backend/frontend, root Compose-профиль, Jenkinsfile, Helm chart и k6 smoke test. Ollama в инфраструктуру не входит; для AI используется внешний OpenAI-compatible provider, например OpenRouter, через секрет `AI_API_KEY`.
 
 ## Проверки
 
