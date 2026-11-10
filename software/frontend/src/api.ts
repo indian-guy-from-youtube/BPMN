@@ -52,6 +52,23 @@ export interface ProcessDraft {
   warnings: string[]
 }
 
+export interface TaskAnalytics {
+  processDefinitionKey: string
+  taskDefinitionKey: string
+  taskName: string
+  completedCount: number
+  averageDurationSeconds: number
+  medianDurationSeconds: number
+  maxDurationSeconds: number
+}
+
+export interface ProcessAnalytics {
+  generatedAt: string
+  from: string
+  to: string
+  tasks: TaskAnalytics[]
+}
+
 interface ApiProblem {
   detail?: string
   title?: string
@@ -125,4 +142,7 @@ export const api = {
       token,
       `/api/v1/process-instances/${encodeURIComponent(instanceId)}`,
     ),
+
+  getAnalytics: (token: string, days = 30) =>
+    request<ProcessAnalytics>(token, `/api/v1/analytics/processes?days=${days}`),
 }

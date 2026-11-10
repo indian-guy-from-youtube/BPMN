@@ -206,6 +206,56 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/analytics/processes:
+    get:
+      tags: [Analytics]
+      summary: Summarize completed user tasks for the current tenant
+      operationId: getProcessAnalytics
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        '200':
+          description: Historical task duration metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessAnalytics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /api/v1/analytics/processes.csv:
+    get:
+      tags: [Analytics]
+      summary: Export task duration metrics as CSV
+      operationId: exportProcessAnalytics
+      parameters:
+        - name: days
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 365
+            default: 30
+      responses:
+        '200':
+          description: CSV export
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
 components:
   securitySchemes:
     bearerAuth:
@@ -403,6 +453,45 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Task'
+    ProcessAnalytics:
+      type: object
+      required: [generatedAt, from, to, tasks]
+      properties:
+        generatedAt:
+          type: string
+          format: date-time
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskAnalytics'
+    TaskAnalytics:
+      type: object
+      required: [processDefinitionKey, taskDefinitionKey, taskName, completedCount, averageDurationSeconds, medianDurationSeconds, maxDurationSeconds]
+      properties:
+        processDefinitionKey:
+          type: string
+        taskDefinitionKey:
+          type: string
+        taskName:
+          type: string
+        completedCount:
+          type: integer
+          format: int64
+        averageDurationSeconds:
+          type: number
+          format: double
+        medianDurationSeconds:
+          type: number
+          format: double
+        maxDurationSeconds:
+          type: number
+          format: double
     Problem:
       type: object
       properties:

@@ -7,6 +7,7 @@ import kz.kaznu.diplom.processplatform.api.dto.StartProcessRequest;
 import kz.kaznu.diplom.processplatform.api.dto.TaskPageResponse;
 import kz.kaznu.diplom.processplatform.api.ResourceNotFoundException;
 import kz.kaznu.diplom.processplatform.service.ProcessDefinitionService;
+import kz.kaznu.diplom.processplatform.service.ProcessAnalyticsService;
 import kz.kaznu.diplom.processplatform.service.ProcessInstanceService;
 import kz.kaznu.diplom.processplatform.service.ProcessTaskService;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,9 @@ class ProcessExecutionH2IntegrationTest {
 
     @Autowired
     ProcessTaskService taskService;
+
+    @Autowired
+    ProcessAnalyticsService analyticsService;
 
     @Test
     void executesTenantScopedApprovalFlow() throws Exception {
@@ -84,5 +88,12 @@ class ProcessExecutionH2IntegrationTest {
 
         assertEquals("COMPLETED", instanceService.get("tenant-a", "initiator", started.id()).status());
         assertEquals("COMPLETED", instanceService.get("tenant-a", "reviewer", started.id()).status());
+
+        var analytics = analyticsService.summarize("tenant-a", 30, java.time.Instant.now());
+        assertEquals(1, analytics.tasks().size());
+        assertEquals("approvalExample", analytics.tasks().get(0).processDefinitionKey());
+        assertEquals(1, analytics.tasks().get(0).completedCount());
+        assertTrue(analytics.tasks().get(0).medianDurationSeconds() >= 0);
+        assertTrue(analyticsService.summarize("tenant-b", 30, java.time.Instant.now()).tasks().isEmpty());
     }
 }

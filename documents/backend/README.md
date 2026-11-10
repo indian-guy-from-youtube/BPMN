@@ -13,7 +13,11 @@
 
 ## Limits
 
-This is not a finished production platform. The repository includes a local Keycloak realm/client configuration, but it has not been run end-to-end in the current environment and contains no pre-created users. Production identity configuration, group/candidate task assignment, file upload/storage, analytics/SLA, CI/CD, Helm and customer-specific process rules are not included. Dynamic forms are built from form metadata stored in BPMN documentation; they do not provide file upload.
+This is not a finished production platform. The repository includes a local Keycloak realm/client configuration, but it has not been run end-to-end in the current environment and contains no pre-created users. Production identity configuration, group/candidate task assignment, file upload/storage, configured SLA rules, CI/CD, Helm and customer-specific process rules are not included. Dynamic forms are built from form metadata stored in BPMN documentation; they do not provide file upload.
+
+The stage 6 analytics API is available at `GET /api/v1/analytics/processes?days=30` and its CSV counterpart at `/api/v1/analytics/processes.csv`. It uses tenant-scoped Flowable history and reports completed user-task counts plus average, median and maximum durations. SLA compliance is intentionally not inferred because no business targets have been configured.
+
+Stage 7 adds container and delivery assets: `Dockerfile`, the root `docker-compose.yaml`, a Jenkins pipeline, a Helm chart and a k6 health smoke test. The container profile uses OpenRouter by default through `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY`; it does not start or require Ollama. Helm secrets must be supplied through a protected values file or an external secret manager.
 
 The supplied BPMN file is a synthetic technical example only and does not describe a verified customer process.
 
@@ -114,5 +118,25 @@ ollama serve
 ```
 
 Configure another compatible endpoint using `AI_BASE_URL`, `AI_MODEL`, and optionally `AI_API_KEY`. Credentials belong in environment variables, not source control. The configured provider receives the process description. Use synthetic or approved, anonymized text; do not send confidential or personal data without authorization.
+
+For a free hosted provider, Groq can be used without running Ollama locally. Create a key in the [Groq Console](https://console.groq.com/keys), then start the backend with:
+
+```bash
+export AI_BASE_URL=https://api.groq.com/openai/v1
+export AI_API_KEY=your_groq_api_key
+export AI_MODEL=llama-3.3-70b-versatile
+```
+
+The free quota is limited and can change, so it is suitable for occasional demonstrations rather than production workloads. Never commit `AI_API_KEY`; revoke the key if it is exposed.
+
+OpenRouter can be used in the same way with its OpenAI-compatible endpoint. The `openrouter/free` router chooses an available free model, so the selected model and response quality can change:
+
+```bash
+export AI_BASE_URL=https://openrouter.ai/api/v1
+export AI_API_KEY=sk-or-v1_your_key
+export AI_MODEL=openrouter/free
+```
+
+The key was smoke-tested against the endpoint without storing it in this repository. OpenRouter accepted authentication and returned a model response; free models may spend the small output budget on reasoning, so the backend's normal 120-second timeout is intentional.
 
 Generated user tasks retain role and form-field metadata as BPMN documentation. User/group assignment is not integrated yet; review the warnings and configure assignments before live execution. Gateway conditions are limited to a basic comparison expression subset to prevent generated expression-language code from being executed. See the [AI evaluation protocol](../project/docs/ai-evaluation.md) for measured results and remaining scenarios.

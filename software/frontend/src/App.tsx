@@ -28,11 +28,11 @@ import {
   X,
 } from 'lucide-react'
 import BpmnEditor, { type BpmnEditorHandle } from './BpmnEditor'
-import { api, type FormField, type ProcessDefinition, type ProcessInstance, type ProcessTask, type TaskPage } from './api'
+import { api, type FormField, type ProcessAnalytics, type ProcessDefinition, type ProcessInstance, type ProcessTask, type TaskPage } from './api'
 import { createOidcManager } from './oidc'
 import './App.css'
 
-type Screen = 'overview' | 'processes' | 'modeler' | 'tasks' | 'instances'
+type Screen = 'overview' | 'processes' | 'modeler' | 'tasks' | 'instances' | 'analytics'
 type FormValue = string | number | boolean
 
 const navigation: Array<{ id: Screen; label: string; icon: typeof LayoutDashboard }> = [
@@ -41,6 +41,7 @@ const navigation: Array<{ id: Screen; label: string; icon: typeof LayoutDashboar
   { id: 'modeler', label: 'Моделирование', icon: Workflow },
   { id: 'tasks', label: 'Мои задачи', icon: ListTodo },
   { id: 'instances', label: 'Экземпляры', icon: Activity },
+  { id: 'analytics', label: 'Аналитика', icon: Clock3 },
 ]
 
 const screenTitles: Record<Screen, { title: string; description: string }> = {
@@ -49,6 +50,7 @@ const screenTitles: Record<Screen, { title: string; description: string }> = {
   modeler: { title: 'Моделирование', description: 'Создание и публикация BPMN 2.0 диаграмм' },
   tasks: { title: 'Мои задачи', description: 'Задачи, назначенные текущему пользователю' },
   instances: { title: 'Экземпляры', description: 'Проверка состояния процесса по идентификатору' },
+  analytics: { title: 'Аналитика', description: 'Длительность шагов и потенциальные узкие места' },
 }
 
 function parseVariables(value: string): Record<string, unknown> {
@@ -585,6 +587,7 @@ function App() {
               {token && !instance && <div className="empty-state"><div className="empty-icon"><Activity size={22} /></div><h3>Введите ID экземпляра</h3><p>Если у вас есть доступ к этому процессу, здесь отобразится его текущее состояние.</p></div>}
             </section>
           )}
+          {screen === 'analytics' && <Analytics token={token} onConnect={() => setShowConnect(true)} />}
         </div>
         <footer className="app-footer"><span>Flowspace · BPMN Process Platform</span><span>Stage 4 · Process workspace</span></footer>
       </main>
@@ -741,7 +744,7 @@ function Overview({
         <StatCard label="Опубликованные процессы" value={connected ? String(definitions.length) : '—'} icon={<GitBranch size={19} />} tone="blue" trend="В вашем tenant" />
         <StatCard label="Мои задачи" value={connected ? String(tasks.length) : '—'} icon={<ListTodo size={19} />} tone="amber" trend="Текущая страница" />
         <StatCard label="В работе" value="—" icon={<Activity size={19} />} tone="green" trend="API не предоставляет сводный список" />
-        <StatCard label="Среднее время" value="—" icon={<Clock3 size={19} />} tone="purple" trend="Аналитика будет добавлена позже" />
+        <StatCard label="Среднее время" value="—" icon={<Clock3 size={19} />} tone="purple" trend="Откройте раздел «Аналитика»" />
       </div>
 
       <div className="dashboard-grid">
@@ -757,7 +760,7 @@ function Overview({
         </section>
       </div>
 
-      <div className="stage-note"><div className="stage-note-icon"><FileCode2 size={18} /></div><div><strong>Работа с процессами</strong><span>Поля форм приходят из BPMN metadata; SLA и аналитика не отображаются без согласованных сроков и источника данных.</span></div><button className="text-button" onClick={() => onNavigate('modeler')}>Открыть редактор <ArrowRight size={15} /></button></div>
+      <div className="stage-note"><div className="stage-note-icon"><FileCode2 size={18} /></div><div><strong>Работа с процессами</strong><span>Поля форм приходят из BPMN metadata. Фактические длительности доступны в разделе аналитики, а SLA требует согласованных нормативов.</span></div><button className="text-button" onClick={() => onNavigate('analytics')}>Открыть аналитику <ArrowRight size={15} /></button></div>
     </>
   )
 }
@@ -768,6 +771,68 @@ function StatCard({ label, value, icon, tone, trend }: { label: string; value: s
 
 function EmptyInline({ connected, text }: { connected: boolean; text: string }) {
   return <div className="empty-inline"><div className="empty-inline-icon">{connected ? <Workflow size={19} /> : <LockKeyhole size={18} />}</div><span>{connected ? text : 'Подключите API, чтобы загрузить данные.'}</span></div>
+}
+
+function Analytics({ token, onConnect }: { token: string; onConnect: () => void }) {
+  const [days, setDays] = useState(30)
+  const [report, setReport] = useState<ProcessAnalytics | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!token) {
+      setReport(null)
+      return
+    }
+    let active = true
+    setLoading(true)
+    setError('')
+    void api.getAnalytics(token, days)
+      .then((result) => { if (active) setReport(result) })
+      .catch((reason: unknown) => { if (active) setError(reason instanceof Error ? reason.message : 'Не удалось загрузить аналитику.') })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [token, days])
+
+  if (!token) return <ConnectHint onClick={onConnect} />
+  if (loading) return <section className="panel analytics-empty"><RefreshCw className="spin" size={20} /><span>Загрузка исторических данных…</span></section>
+  if (error) return <section className="panel analytics-empty"><CircleHelp size={20} /><span>{error}</span></section>
+
+  const tasks = report?.tasks ?? []
+  const totalCompleted = tasks.reduce((sum, task) => sum + task.completedCount, 0)
+  const average = totalCompleted === 0
+    ? 0
+    : tasks.reduce((sum, task) => sum + task.averageDurationSeconds * task.completedCount, 0) / totalCompleted
+  const longest = tasks[0]
+  const maxAverage = Math.max(...tasks.map((task) => task.averageDurationSeconds), 1)
+
+  return (
+    <div className="analytics-layout">
+      <section className="panel analytics-toolbar">
+        <div><strong>Период анализа</strong><span>Завершённые userTask в вашем tenant</span></div>
+        <label className="select-field"><span className="sr-only">Дней</span><select value={days} onChange={(event) => setDays(Number(event.target.value))}><option value={7}>7 дней</option><option value={30}>30 дней</option><option value={90}>90 дней</option><option value={365}>Год</option></select></label>
+      </section>
+      <div className="stats-grid analytics-stats">
+        <StatCard label="Завершено задач" value={String(totalCompleted)} icon={<CheckCircle2 size={19} />} tone="green" trend={`За последние ${days} дней`} />
+        <StatCard label="Среднее время шага" value={formatDuration(average)} icon={<Clock3 size={19} />} tone="purple" trend="Взвешенное по завершениям" />
+        <StatCard label="Шагов в отчёте" value={String(tasks.length)} icon={<Workflow size={19} />} tone="blue" trend="Уникальные userTask" />
+        <StatCard label="Самый долгий шаг" value={longest ? formatDuration(longest.averageDurationSeconds) : '—'} icon={<Activity size={19} />} tone="amber" trend={longest?.taskName ?? 'Нет исторических данных'} />
+      </div>
+      <section className="panel analytics-panel">
+        <div className="panel-heading"><div><h2>Потенциальные узкие места</h2><p>Рейтинг по средней длительности завершения шага</p></div><span className="soft-count">{tasks.length}</span></div>
+        {tasks.length === 0 ? <EmptyInline connected text="За выбранный период завершённых задач нет." /> : <div className="analytics-bars">{tasks.map((task) => <div className="analytics-row" key={`${task.processDefinitionKey}-${task.taskDefinitionKey}`}><div className="analytics-row-head"><strong>{task.taskName}</strong><span>{formatDuration(task.averageDurationSeconds)} · медиана {formatDuration(task.medianDurationSeconds)}</span></div><div className="analytics-bar-track"><div className="analytics-bar" style={{ width: `${Math.max(4, task.averageDurationSeconds / maxAverage * 100)}%` }} /></div><small>{task.processDefinitionKey} · {task.completedCount} завершено</small></div>)}</div>}
+      </section>
+      <div className="stage-note"><div className="stage-note-icon"><ShieldCheck size={18} /></div><div><strong>О SLA</strong><span>Сроки SLA не выдумываются: для расчёта нужен согласованный норматив по каждому процессу. Этот экран показывает фактические исторические длительности.</span></div></div>
+    </div>
+  )
+}
+
+function formatDuration(seconds: number) {
+  if (!seconds) return '0 с'
+  if (seconds < 60) return `${seconds.toFixed(1)} с`
+  const minutes = seconds / 60
+  if (minutes < 60) return `${minutes.toFixed(1)} мин`
+  return `${(minutes / 60).toFixed(1)} ч`
 }
 
 function Processes({
