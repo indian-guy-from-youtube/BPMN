@@ -50,9 +50,14 @@ class ProcessDslToBpmnTransformerTest {
 
         assertThat(document.getElementsByTagNameNS("*", "process").getLength()).isEqualTo(1);
         assertThat(document.getElementsByTagNameNS("*", "userTask").getLength()).isEqualTo(1);
+        String flowableNs = "http://flowable.org/bpmn";
+        assertThat(((org.w3c.dom.Element) document.getElementsByTagNameNS("*", "startEvent").item(0))
+                .getAttributeNS(flowableNs, "initiator")).isEqualTo("initiator");
+        assertThat(((org.w3c.dom.Element) document.getElementsByTagNameNS("*", "userTask").item(0))
+                .getAttributeNS(flowableNs, "assignee")).isEqualTo("${initiator}");
         assertThat(xml).contains("Согласование &amp; проверка", "Role: Согласующий (manager)");
         assertThat(transformer.warnings(dsl))
-                .anySatisfy(warning -> assertThat(warning).contains("не сопоставлена"))
+                .anySatisfy(warning -> assertThat(warning).contains("не привязана к группе"))
                 .anySatisfy(warning -> assertThat(warning).contains("не опубликован"));
     }
 }

@@ -60,7 +60,7 @@ public class AnalyticsController {
         ProcessAnalyticsResponse report = processes(authentication, days);
         StringBuilder csv = new StringBuilder(
                 "processDefinitionKey,taskDefinitionKey,taskName,completedCount,"
-                        + "averageDurationSeconds,medianDurationSeconds,maxDurationSeconds\n");
+                        + "averageDurationSeconds,medianDurationSeconds,maxDurationSeconds,overdueCount\n");
         for (TaskAnalyticsResponse task : report.tasks()) {
             csv.append(csvValue(task.processDefinitionKey())).append(',')
                     .append(csvValue(task.taskDefinitionKey())).append(',')
@@ -68,7 +68,8 @@ public class AnalyticsController {
                     .append(task.completedCount()).append(',')
                     .append(String.format(Locale.ROOT, "%.2f", task.averageDurationSeconds())).append(',')
                     .append(String.format(Locale.ROOT, "%.2f", task.medianDurationSeconds())).append(',')
-                    .append(String.format(Locale.ROOT, "%.2f", task.maxDurationSeconds())).append('\n');
+                    .append(String.format(Locale.ROOT, "%.2f", task.maxDurationSeconds())).append(',')
+                    .append(task.overdueCount()).append('\n');
         }
         return csv.toString();
     }

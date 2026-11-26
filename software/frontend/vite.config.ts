@@ -5,6 +5,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
     plugins: [react()],
+    cacheDir: process.env.VITE_CACHE_DIR || '/tmp/diplom-vite-cache',
     server: {
       proxy: {
         '/api': {

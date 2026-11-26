@@ -1,3 +1,5 @@
+import { t } from './i18n'
+
 export interface FormField {
   id: string
   label: string
@@ -31,15 +33,29 @@ export interface ProcessTask {
   id: string
   name: string
   processInstanceId: string
-  assignee: string
+  assignee: string | null
   createdAt?: string
+  dueDate?: string | null
+  overdue: boolean
+  claimable: boolean
+  candidateGroups: string[]
+  candidateUsers: string[]
   formFields: FormField[]
+}
+
+export interface ProcessVersion {
+  id: string
+  key: string
+  name: string
+  version: number
+  deployedAt?: string | null
 }
 
 export interface TaskPage {
   page: number
   size: number
   hasNext: boolean
+  overdueTotal: number
   items: ProcessTask[]
 }
 
@@ -76,18 +92,20 @@ interface ApiProblem {
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 
-async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(token: string, path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: token.startsWith('Basic ') ? token : `Bearer ${token}`,
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
   })
 
   if (!response.ok) {
-    let message = `Ошибка API (${response.status})`
+    let message = response.status === 403
+      ? t('Недостаточно прав: для этого действия нужна роль process:write.')
+      : t('Ошибка API ({status})', { status: response.status })
     try {
       const problem = (await response.json()) as ApiProblem
       message = problem.detail || problem.title || message
@@ -99,6 +117,22 @@ async function request<T>(token: string, path: string, init?: RequestInit): Prom
 
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
+}
+
+async function download(token: string, path: string, filename: string): Promise<void> {
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    headers: {
+      Authorization: token.startsWith('Basic ') ? token : `Bearer ${token}`,
+    },
+  })
+  if (!response.ok) throw new Error(t('Ошибка API ({status})', { status: response.status }))
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 export const api = {
@@ -131,6 +165,21 @@ export const api = {
       { method: 'POST', body: JSON.stringify(body) },
     ),
 
+  claimTask: (token: string, taskId: string) =>
+    request<void>(token, `/api/v1/tasks/${encodeURIComponent(taskId)}/claim`, { method: 'POST' }),
+
+  unclaimTask: (token: string, taskId: string) =>
+    request<void>(token, `/api/v1/tasks/${encodeURIComponent(taskId)}/unclaim`, { method: 'POST' }),
+
+  listVersions: (token: string, processKey: string) =>
+    request<ProcessVersion[]>(token, `/api/v1/process-definitions/${encodeURIComponent(processKey)}/versions`),
+
+  getVersionXml: (token: string, processKey: string, version: number) =>
+    request<{ key: string; version: number; bpmnXml: string }>(
+      token,
+      `/api/v1/process-definitions/${encodeURIComponent(processKey)}/versions/${version}`,
+    ),
+
   completeTask: (token: string, taskId: string, variables: Record<string, unknown>) =>
     request<void>(token, `/api/v1/tasks/${encodeURIComponent(taskId)}/complete`, {
       method: 'POST',
@@ -145,4 +194,6 @@ export const api = {
 
   getAnalytics: (token: string, days = 30) =>
     request<ProcessAnalytics>(token, `/api/v1/analytics/processes?days=${days}`),
+  downloadAnalyticsCsv: (token: string, days = 30) =>
+    download(token, `/api/v1/analytics/processes.csv?days=${days}`, `process-analytics-${days}d.csv`),
 }

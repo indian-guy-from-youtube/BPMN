@@ -1,6 +1,7 @@
 package kz.kaznu.diplom.processplatform.service;
 
 import kz.kaznu.diplom.processplatform.api.ResourceNotFoundException;
+import kz.kaznu.diplom.processplatform.audit.AuditService;
 import kz.kaznu.diplom.processplatform.api.dto.ProcessInstanceResponse;
 import kz.kaznu.diplom.processplatform.api.dto.StartProcessRequest;
 import org.flowable.engine.HistoryService;
@@ -22,18 +23,21 @@ public class ProcessInstanceService {
     private final HistoryService historyService;
     private final IdentityService identityService;
     private final TaskService taskService;
+    private final AuditService auditService;
 
     public ProcessInstanceService(
             RepositoryService repositoryService,
             RuntimeService runtimeService,
             HistoryService historyService,
             IdentityService identityService,
-            TaskService taskService) {
+            TaskService taskService,
+            AuditService auditService) {
         this.repositoryService = repositoryService;
         this.runtimeService = runtimeService;
         this.historyService = historyService;
         this.identityService = identityService;
         this.taskService = taskService;
+        this.auditService = auditService;
     }
 
     @Transactional
@@ -61,6 +65,13 @@ public class ProcessInstanceService {
         } finally {
             identityService.setAuthenticatedUserId(null);
         }
+        auditService.record(
+                tenantId,
+                subject,
+                AuditService.INSTANCE_STARTED,
+                AuditService.TARGET_PROCESS_INSTANCE,
+                instance.getId(),
+                "processKey=" + definition.getKey() + "; version=" + definition.getVersion());
         boolean stillRunning = runtimeService.createProcessInstanceQuery()
                 .processInstanceId(instance.getId())
                 .processInstanceTenantId(tenantId)

@@ -7,6 +7,14 @@
       {
         "name": "process:write",
         "description": "May publish processes and request AI drafts"
+      },
+      {
+        "name": "reviewers",
+        "description": "Candidate group: reviews and approves requests"
+      },
+      {
+        "name": "managers",
+        "description": "Candidate group: managers"
       }
     ]
   },
@@ -30,17 +38,18 @@
         "http://127.0.0.1:5173"
       ],
       "attributes": {
-        "pkce.code.challenge.method": "S256"
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173##http://127.0.0.1:5173##http://localhost:5173/*##http://127.0.0.1:5173/*"
       },
       "protocolMappers": [
         {
           "name": "tenant_id",
           "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
           "consentRequired": false,
           "config": {
-            "user.attribute": "tenant_id",
             "claim.name": "tenant_id",
+            "claim.value": "demo",
             "jsonType.label": "String",
             "id.token.claim": "false",
             "access.token.claim": "true",
@@ -49,10 +58,55 @@
         }
       ],
       "defaultClientScopes": [
+        "basic",
+        "web-origins",
+        "acr",
         "profile",
         "email",
         "roles"
       ]
     }
-  ]
+  ],
+  "users": [
+    {
+      "username": "student",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "student@example.local",
+      "firstName": "Student",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "student123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "process:write",
+        "default-roles-process-platform",
+        "reviewers",
+        "managers"
+      ]
+    },
+    {
+      "username": "viewer",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "viewer@example.local",
+      "firstName": "Viewer",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "viewer123",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-process-platform"
+      ]
+    }
+  ],
+  "sslRequired": "none"
 }

@@ -9,5 +9,10 @@ public record TaskResponse(
         String processInstanceId,
         String assignee,
         Instant createdAt,
+        Instant dueDate,
+        boolean overdue,
+        boolean claimable,
+        List<String> candidateGroups,
+        List<String> candidateUsers,
         List<FormFieldResponse> formFields) {
 }

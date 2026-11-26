@@ -25,18 +25,9 @@ public class ProcessDslToBpmnTransformer {
             fields.put(field.path("id").asText(), field);
         }
 
-        List<String> warnings = new ArrayList<>();
         Map<String, JsonNode> roles = new HashMap<>();
         for (JsonNode role : dsl.path("roles")) {
             roles.put(role.path("id").asText(), role);
-        }
-        for (JsonNode element : elements.values()) {
-            if ("userTask".equals(element.path("type").asText())) {
-                String roleId = element.path("roleRef").asText();
-                warnings.add("Task \"" + element.path("name").asText()
-                        + "\" is assigned conceptually to role \"" + roles.get(roleId).path("name").asText()
-                        + "\"; user/group mapping must be configured before production.");
-            }
         }
 
         Map<String, Integer> layers = calculateLayers(elements, dsl.path("flows"));
@@ -58,6 +49,7 @@ public class ProcessDslToBpmnTransformer {
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
                 .append("<bpmn:definitions xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" ")
                 .append("xmlns:bpmn=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" ")
+                .append("xmlns:flowable=\"http://flowable.org/bpmn\" ")
                 .append("xmlns:bpmndi=\"http://www.omg.org/spec/BPMN/20100524/DI\" ")
                 .append("xmlns:dc=\"http://www.omg.org/spec/DD/20100524/DC\" ")
                 .append("xmlns:di=\"http://www.omg.org/spec/DD/20100524/DI\" ")
@@ -74,6 +66,10 @@ public class ProcessDslToBpmnTransformer {
                 .append("    <bpmndi:BPMNPlane id=\"BPMNPlane_").append(processId)
                 .append("\" bpmnElement=\"").append(processId).append("\">\n");
 
+        // Centre shapes of different sizes on the column and row axes of the 100x80 task cell.
+        positions.replaceAll((id, point) -> new int[]{
+                point[0] + (100 - elementWidth(elements.get(id))) / 2,
+                point[1] + (80 - elementHeight(elements.get(id))) / 2});
         for (JsonNode element : dsl.path("elements")) appendShape(xml, element, positions);
         for (JsonNode flow : dsl.path("flows")) appendEdge(xml, flow, elements, positions);
         xml.append("    </bpmndi:BPMNPlane>\n")
@@ -100,9 +96,12 @@ public class ProcessDslToBpmnTransformer {
         for (JsonNode element : dsl.path("elements")) {
             if ("userTask".equals(element.path("type").asText())) {
                 JsonNode role = roles.get(element.path("roleRef").asText());
-                warnings.add("Для задачи «" + element.path("name").asText() + "» роль «"
-                        + role.path("name").asText()
-                        + "» пока не сопоставлена с пользователем или группой backend.");
+                String group = role.path("candidateGroup").asText();
+                warnings.add(group.isBlank()
+                        ? "Для задачи «" + element.path("name").asText() + "» роль «" + role.path("name").asText()
+                                + "» не привязана к группе: задача назначается инициатору процесса."
+                        : "Задача «" + element.path("name").asText() + "» доступна группе «" + group
+                                + "»: убедитесь, что такая группа или роль есть в Keycloak.");
             }
         }
         warnings.add("Проверьте роли, поля и условия шлюзов в редакторе. Черновик не опубликован автоматически.");
@@ -119,7 +118,7 @@ public class ProcessDslToBpmnTransformer {
         String type = element.path("type").asText();
         switch (type) {
             case "startEvent" -> xml.append("    <bpmn:startEvent id=\"").append(id)
-                    .append("\" name=\"").append(name).append("\" />\n");
+                    .append("\" flowable:initiator=\"initiator\" name=\"").append(name).append("\" />\n");
             case "endEvent" -> xml.append("    <bpmn:endEvent id=\"").append(id)
                     .append("\" name=\"").append(name).append("\" />\n");
             case "exclusiveGateway" -> {
@@ -131,7 +130,16 @@ public class ProcessDslToBpmnTransformer {
             }
             case "userTask" -> {
                 String roleId = element.path("roleRef").asText();
-                xml.append("    <bpmn:userTask id=\"").append(id).append("\" name=\"").append(name).append("\">\n")
+                String group = roles.get(roleId).path("candidateGroup").asText();
+                String dueIn = element.path("dueIn").asText();
+                // A role with candidateGroup: any group member may claim the task. Otherwise the task goes to the
+                // process starter so it is visible in their Inbox.
+                xml.append("    <bpmn:userTask id=\"").append(id).append("\" name=\"").append(name).append("\"")
+                        .append(group.isBlank()
+                                ? " flowable:assignee=\"${initiator}\""
+                                : " flowable:candidateGroups=\"" + escape(group) + "\"")
+                        .append(dueIn.isBlank() ? "" : " flowable:dueDate=\"" + escape(dueIn) + "\"")
+                        .append(">\n")
                         .append("      <bpmn:documentation>Role: ")
                         .append(escape(roles.get(roleId).path("name").asText()))
                         .append(" (").append(escape(roleId)).append(")");
@@ -171,9 +179,8 @@ public class ProcessDslToBpmnTransformer {
     private static void appendShape(StringBuilder xml, JsonNode element, Map<String, int[]> positions) {
         String id = element.path("id").asText();
         int[] point = positions.get(id);
-        int width = "exclusiveGateway".equals(element.path("type").asText()) ? 50 : 100;
-        int height = "startEvent".equals(element.path("type").asText())
-                || "endEvent".equals(element.path("type").asText()) ? 36 : width == 50 ? 50 : 80;
+        int width = elementWidth(element);
+        int height = elementHeight(element);
         xml.append("      <bpmndi:BPMNShape id=\"").append(escape(id)).append("_di\" bpmnElement=\"")
                 .append(escape(id)).append("\">\n")
                 .append("        <dc:Bounds x=\"").append(point[0]).append("\" y=\"").append(point[1])
@@ -210,7 +217,9 @@ public class ProcessDslToBpmnTransformer {
     }
 
     private static int elementWidth(JsonNode element) {
-        return "exclusiveGateway".equals(element.path("type").asText()) ? 50 : 100;
+        String type = element.path("type").asText();
+        if ("startEvent".equals(type) || "endEvent".equals(type)) return 36;
+        return "exclusiveGateway".equals(type) ? 50 : 100;
     }
 
     private static int elementHeight(JsonNode element) {

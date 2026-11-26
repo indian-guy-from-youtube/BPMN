@@ -42,4 +42,20 @@ class TenantIdResolverTest {
                 InvalidTenantClaimException.class,
                 () -> resolver.requireTenantId(new JwtAuthenticationToken(jwt)));
     }
+
+    @Test
+    void onlyWhitelistedGroupsAndRolesBecomeCandidateGroups() {
+        Jwt jwt = new Jwt(
+                "token",
+                Instant.now(),
+                Instant.now().plusSeconds(60),
+                Map.of("alg", "none"),
+                Map.of("sub", "user-1", "tenant_id", "t",
+                        "groups", java.util.List.of("/managers", "finance"),
+                        "realm_access", Map.of("roles", java.util.List.of("reviewers", "process:write", "offline_access"))));
+
+        assertEquals(
+                java.util.Set.of("managers", "reviewers"),
+                new java.util.HashSet<>(resolver.resolveGroups(new JwtAuthenticationToken(jwt))));
+    }
 }

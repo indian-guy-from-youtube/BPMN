@@ -3,11 +3,14 @@ package kz.kaznu.diplom.processplatform.api;
 import jakarta.validation.Valid;
 import kz.kaznu.diplom.processplatform.api.dto.DeployProcessRequest;
 import kz.kaznu.diplom.processplatform.api.dto.ProcessDefinitionResponse;
+import kz.kaznu.diplom.processplatform.api.dto.ProcessVersionResponse;
+import kz.kaznu.diplom.processplatform.api.dto.ProcessVersionXmlResponse;
 import kz.kaznu.diplom.processplatform.security.TenantIdResolver;
 import kz.kaznu.diplom.processplatform.service.ProcessDefinitionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,6 +36,20 @@ public class ProcessDefinitionController {
     @GetMapping
     public List<ProcessDefinitionResponse> list(Authentication authentication) {
         return processDefinitionService.list(tenantIdResolver.requireTenantId(authentication));
+    }
+
+    @GetMapping("/{processKey}/versions")
+    public List<ProcessVersionResponse> versions(Authentication authentication, @PathVariable String processKey) {
+        return processDefinitionService.versions(tenantIdResolver.requireTenantId(authentication), processKey);
+    }
+
+    @GetMapping("/{processKey}/versions/{version}")
+    public ProcessVersionXmlResponse versionXml(
+            Authentication authentication,
+            @PathVariable String processKey,
+            @PathVariable int version) {
+        return processDefinitionService.versionXml(
+                tenantIdResolver.requireTenantId(authentication), processKey, version);
     }
 
     @PostMapping
