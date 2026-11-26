@@ -7,5 +7,8 @@ public record ProcessAnalyticsResponse(
         Instant generatedAt,
         Instant from,
         Instant to,
-        List<TaskAnalyticsResponse> tasks) {
+        List<TaskAnalyticsResponse> tasks,
+        InstanceSummaryResponse instances,
+        OverdueSummaryResponse overdue,
+        List<DailyAnalyticsResponse> daily) {
 }

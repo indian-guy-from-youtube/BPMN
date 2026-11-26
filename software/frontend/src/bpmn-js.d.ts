@@ -4,13 +4,14 @@ declare module 'bpmn-js/lib/Modeler' {
   }
 
   class Modeler {
-    constructor(options: { container: HTMLElement })
+    constructor(options: Record<string, unknown>)
     importXML(xml: string): Promise<ImportResult>
     saveXML(options: { format: boolean }): Promise<{ xml?: string }>
+    saveSVG(): Promise<{ svg: string }>
     destroy(): void
-    get(service: 'canvas'): {
-      zoom(value: 'fit-viewport'): void
-    }
+    on(event: string, callback: (event: any) => void): void
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    get(service: string): any
   }
 
   export default Modeler

@@ -15,6 +15,7 @@ tags:
   - name: Process definitions
   - name: Process instances
   - name: Tasks
+  - name: Audit
 paths:
   /api/v1/process-definitions:
     get:
@@ -61,6 +62,57 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /api/v1/process-definitions/{processKey}/versions:
+    get:
+      tags: [Process definitions]
+      summary: List deployed versions of a process (newest first)
+      operationId: listProcessVersions
+      parameters:
+        - name: processKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProcessVersion'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/process-definitions/{processKey}/versions/{version}:
+    get:
+      tags: [Process definitions]
+      summary: Get the BPMN XML of one process version
+      operationId: getProcessVersionXml
+      parameters:
+        - name: processKey
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: BPMN source
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessVersionXml'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/process-definitions/{processKey}/instances:
     post:
       tags: [Process instances]
@@ -85,6 +137,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -93,7 +147,7 @@ paths:
     post:
       tags: [Process definitions]
       summary: Generate and validate an unpublished process draft from a text description
-      description: Requires process:write. Sends the description to the configured OpenAI-compatible provider. The response is a draft and is never deployed automatically.
+      description: Requires process:write. Sends the description to the configured OpenAI-compatible provider, or to a configured fallback provider when it fails. An invalid draft is returned to the model with the validation errors up to three times. The response is a draft and is never deployed automatically.
       operationId: generateProcessDraft
       x-required-authority: SCOPE_process:write
       requestBody:
@@ -123,10 +177,72 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/ai/process-drafts/refine:
+    post:
+      tags: [Process definitions]
+      summary: Refine the diagram open in the editor according to an instruction (draft only, never deployed)
+      description: Requires process:write.
+      operationId: refineProcessDraft
+      x-required-authority: SCOPE_process:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProcessRefineRequest'
+      responses:
+        '200':
+          description: Updated validated draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '503':
+          description: AI provider unavailable
+  /api/v1/bpmn-imports:
+    post:
+      tags: [Process definitions]
+      summary: Normalize a BPMN 2.0 file exported by Camunda or Bizagi into the Flowable dialect
+      description: Requires an authenticated user. Nothing is deployed; the response is XML for the editor plus the list of changes. Vendor extensions are removed, camunda:* attributes are renamed to flowable:*, camunda:formData is moved to form metadata, and the diagram is kept. XML with DOCTYPE is rejected.
+      operationId: importBpmn
+      requestBody:
+        required: true
+        content:
+          application/xml:
+            schema:
+              type: string
+              maxLength: 2097152
+          text/xml:
+            schema:
+              type: string
+              maxLength: 2097152
+      responses:
+        '200':
+          description: Normalized BPMN XML and notes about every change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BpmnImportResult'
+        '400':
+          description: Not a valid BPMN 2.0 file (invalid XML, wrong root, no process, DOCTYPE or too large)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/tasks:
     get:
       tags: [Tasks]
-      summary: List tasks assigned to the authenticated user in the current tenant
+      summary: List tasks assigned to the authenticated user, plus unclaimed tasks offered to the user or their groups (JWT groups / realm roles)
       operationId: listMyTasks
       parameters:
         - name: page
@@ -156,6 +272,48 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/tasks/{taskId}/claim:
+    post:
+      tags: [Tasks]
+      summary: Claim an unassigned task offered to the user or one of their groups
+      operationId: claimTask
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Task is now assigned to the caller
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tasks/{taskId}/unclaim:
+    post:
+      tags: [Tasks]
+      summary: Return a claimed task that has candidates back to the pool
+      operationId: unclaimTask
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Task is unassigned again
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/tasks/{taskId}/complete:
     post:
       tags: [Tasks]
@@ -180,6 +338,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -206,6 +366,51 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/process-instances/{instanceId}/diagram:
+    get:
+      tags: [Process instances]
+      summary: Get the BPMN diagram of an instance with its current position and taken path
+      operationId: getProcessInstanceDiagram
+      parameters:
+        - name: instanceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Instance diagram
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessInstanceDiagram'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/audit:
+    get:
+      tags: [Audit]
+      summary: List audit log entries of the authenticated tenant, newest first
+      operationId: listAuditEntries
+      x-required-authority: SCOPE_process:write
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 100000, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: action, in: query, required: false, schema: { type: string, pattern: '^[A-Z_]{0,64}$' } }
+      responses:
+        '200':
+          description: Tenant-scoped page of entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /api/v1/analytics/processes:
     get:
       tags: [Analytics]
@@ -390,9 +595,46 @@ components:
         status:
           type: string
           enum: [RUNNING, COMPLETED]
+    ProcessVersion:
+      type: object
+      required: [id, key, name, version]
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        name:
+          type: string
+        version:
+          type: integer
+        deployedAt:
+          type: [string, 'null']
+          format: date-time
+    BpmnImportResult:
+      type: object
+      required: [bpmnXml, warnings]
+      properties:
+        bpmnXml:
+          type: string
+          description: Normalized Flowable BPMN 2.0 XML
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Human-readable notes about every change made during the import
+    ProcessVersionXml:
+      type: object
+      required: [key, version, bpmnXml]
+      properties:
+        key:
+          type: string
+        version:
+          type: integer
+        bpmnXml:
+          type: string
     Task:
       type: object
-      required: [id, name, processInstanceId, assignee, formFields]
+      required: [id, name, processInstanceId, formFields]
       properties:
         id:
           type: string
@@ -401,10 +643,28 @@ components:
         processInstanceId:
           type: string
         assignee:
-          type: string
+          type: [string, 'null']
+          description: Null while the task is unclaimed (candidate group/users only).
         createdAt:
           type: string
           format: date-time
+        dueDate:
+          type: [string, 'null']
+          format: date-time
+          description: SLA deadline (flowable:dueDate of the user task).
+        overdue:
+          type: boolean
+        claimable:
+          type: boolean
+          description: True when the task has no assignee and the caller may claim it.
+        candidateGroups:
+          type: array
+          items:
+            type: string
+        candidateUsers:
+          type: array
+          items:
+            type: string
         formFields:
           type: array
           items:
@@ -441,7 +701,7 @@ components:
               - type: boolean
     TaskPage:
       type: object
-      required: [page, size, hasNext, items]
+      required: [page, size, hasNext, overdueTotal, items]
       properties:
         page:
           type: integer
@@ -449,49 +709,134 @@ components:
           type: integer
         hasNext:
           type: boolean
+        overdueTotal:
+          type: integer
+          format: int64
+          description: Number of visible tasks past their due date, across all pages.
         items:
           type: array
           items:
             $ref: '#/components/schemas/Task'
-    ProcessAnalytics:
+    AuditEntry:
       type: object
-      required: [generatedAt, from, to, tasks]
+      required: [id, occurredAt, actor, action, targetType, targetId]
       properties:
-        generatedAt:
-          type: string
-          format: date-time
-        from:
-          type: string
-          format: date-time
-        to:
-          type: string
-          format: date-time
-        tasks:
+        id: { type: integer, format: int64 }
+        occurredAt: { type: string, format: date-time }
+        actor: { type: string, description: 'JWT subject, local username or "system"' }
+        actorName: { type: [string, 'null'], description: preferred_username from the JWT }
+        action: { type: string }
+        targetType: { type: string }
+        targetId: { type: string }
+        details: { type: [string, 'null'] }
+    AuditPage:
+      type: object
+      required: [page, size, hasNext, items]
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        hasNext: { type: boolean }
+        items:
           type: array
-          items:
-            $ref: '#/components/schemas/TaskAnalytics'
-    TaskAnalytics:
+          items: { $ref: '#/components/schemas/AuditEntry' }
+    ProcessRefineRequest:
       type: object
-      required: [processDefinitionKey, taskDefinitionKey, taskName, completedCount, averageDurationSeconds, medianDurationSeconds, maxDurationSeconds]
+      required: [bpmnXml, instruction]
       properties:
+        bpmnXml: { type: string, minLength: 1, maxLength: 200000 }
+        instruction: { type: string, minLength: 1, maxLength: 4000 }
+        history:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [role, content]
+            properties:
+              role: { type: string, enum: [user, assistant] }
+              content: { type: string, minLength: 1, maxLength: 4000 }
+    ProcessInstanceDiagram:
+      type: object
+      required: [instanceId, processDefinitionKey, version, status, bpmnXml, activeActivityIds, completedActivityIds, completedFlowIds]
+      properties:
+        instanceId:
+          type: string
         processDefinitionKey:
           type: string
-        taskDefinitionKey:
-          type: string
-        taskName:
-          type: string
-        completedCount:
+        version:
           type: integer
-          format: int64
-        averageDurationSeconds:
-          type: number
-          format: double
-        medianDurationSeconds:
-          type: number
-          format: double
-        maxDurationSeconds:
-          type: number
-          format: double
+        status:
+          type: string
+          enum: [RUNNING, COMPLETED]
+        bpmnXml:
+          type: string
+        activeActivityIds:
+          type: array
+          items:
+            type: string
+        completedActivityIds:
+          type: array
+          items:
+            type: string
+        completedFlowIds:
+          type: array
+          items:
+            type: string
+    ProcessAnalytics:
+      type: object
+      required: [generatedAt, from, to, tasks, instances, overdue, daily]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        tasks:
+          type: array
+          items: { $ref: '#/components/schemas/TaskAnalytics' }
+        instances: { $ref: '#/components/schemas/InstanceSummary' }
+        overdue: { $ref: '#/components/schemas/OverdueSummary' }
+        daily:
+          type: array
+          description: One entry per UTC calendar date from `from` to `to`, inclusive.
+          items: { $ref: '#/components/schemas/DailyAnalytics' }
+    TaskAnalytics:
+      type: object
+      required: [processDefinitionKey, taskDefinitionKey, taskName, completedCount, averageDurationSeconds, medianDurationSeconds, maxDurationSeconds, overdueCount]
+      properties:
+        processDefinitionKey: { type: string }
+        taskDefinitionKey: { type: string }
+        taskName: { type: string }
+        completedCount: { type: integer, format: int64, description: May be 0 for a step that only has overdue open tasks. }
+        averageDurationSeconds: { type: number, format: double }
+        medianDurationSeconds: { type: number, format: double }
+        maxDurationSeconds: { type: number, format: double }
+        overdueCount: { type: integer, format: int64, description: Tasks completed late in the period plus currently open tasks past their due date. }
+    InstanceSummary:
+      type: object
+      required: [startedCount, completedCount, activeCount, averageDurationSeconds]
+      properties:
+        startedCount: { type: integer, format: int64 }
+        completedCount: { type: integer, format: int64 }
+        activeCount: { type: integer, format: int64, description: Running now, regardless of the period. }
+        averageDurationSeconds: { type: number, format: double }
+    OverdueSummary:
+      type: object
+      required: [completedTaskCount, openTaskCount, tasksWithDueDateCount, completedLateCount, openOverdueCount, overdueCount, overdueShare]
+      properties:
+        completedTaskCount: { type: integer, format: int64 }
+        openTaskCount: { type: integer, format: int64 }
+        tasksWithDueDateCount: { type: integer, format: int64 }
+        completedLateCount: { type: integer, format: int64 }
+        openOverdueCount: { type: integer, format: int64 }
+        overdueCount: { type: integer, format: int64 }
+        overdueShare: { type: number, format: double, minimum: 0, maximum: 1 }
+    DailyAnalytics:
+      type: object
+      required: [date, startedInstances, completedInstances, completedTasks, lateTasks]
+      properties:
+        date: { type: string, format: date }
+        startedInstances: { type: integer, format: int64 }
+        completedInstances: { type: integer, format: int64 }
+        completedTasks: { type: integer, format: int64 }
+        lateTasks: { type: integer, format: int64 }
     Problem:
       type: object
       properties:

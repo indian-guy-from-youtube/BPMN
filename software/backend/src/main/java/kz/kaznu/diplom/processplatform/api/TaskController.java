@@ -39,7 +39,26 @@ public class TaskController {
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
         String tenantId = tenantIdResolver.requireTenantId(authentication);
         String subject = tenantIdResolver.requireSubject(authentication);
-        return taskService.listAssigned(tenantId, subject, page, size);
+        return taskService.listAssigned(tenantId, subject, tenantIdResolver.resolveGroups(authentication), page, size);
+    }
+
+    @PostMapping("/{taskId}/claim")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void claim(Authentication authentication, @PathVariable String taskId) {
+        taskService.claim(
+                tenantIdResolver.requireTenantId(authentication),
+                tenantIdResolver.requireSubject(authentication),
+                tenantIdResolver.resolveGroups(authentication),
+                taskId);
+    }
+
+    @PostMapping("/{taskId}/unclaim")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unclaim(Authentication authentication, @PathVariable String taskId) {
+        taskService.unclaim(
+                tenantIdResolver.requireTenantId(authentication),
+                tenantIdResolver.requireSubject(authentication),
+                taskId);
     }
 
     @PostMapping("/{taskId}/complete")
